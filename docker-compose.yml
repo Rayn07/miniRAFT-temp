@@ -1,0 +1,121 @@
+services:
+  replica1:
+    build: ./replica1
+    container_name: replica1
+    environment:
+      - REPLICA_ID=1
+      - PORT=4001
+      - PEERS=http://replica2:4002,http://replica3:4003
+    ports:
+      - "4001:4001"
+    volumes:
+      - ./replica1:/app
+      - /app/node_modules
+    networks:
+      - raft-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4001/status"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  replica2:
+    build: ./replica2
+    container_name: replica2
+    environment:
+      - REPLICA_ID=2
+      - PORT=4002
+      - PEERS=http://replica1:4001,http://replica3:4003
+    ports:
+      - "4002:4002"
+    volumes:
+      - ./replica2:/app
+      - /app/node_modules
+    networks:
+      - raft-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4002/status"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  replica3:
+    build: ./replica3
+    container_name: replica3
+    environment:
+      - REPLICA_ID=3
+      - PORT=4003
+      - PEERS=http://replica1:4001,http://replica2:4002
+    ports:
+      - "4003:4003"
+    volumes:
+      - ./replica3:/app
+      - /app/node_modules
+    networks:
+      - raft-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4003/status"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+
+  gateway:
+    build: ./gateway
+    container_name: gateway
+    environment:
+      - PORT=3000
+      - REPLICAS=http://replica1:4001,http://replica2:4002,http://replica3:4003
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./gateway:/app
+      - /app/node_modules
+    networks:
+      - raft-net
+    depends_on:
+      replica1:
+        condition: service_healthy
+      replica2:
+        condition: service_healthy
+      replica3:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - raft-net
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+networks:
+  raft-net:
+    driver: bridge
